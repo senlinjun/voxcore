@@ -238,6 +238,7 @@ impl Ts3Session {
 
         start_pump(&core, &conn, clid, shutdown_rx.clone());
         prime_book(&core, &conn, clid).await;
+        core.bus.send(Event::RosterSynced);
 
         // The privilege key was consumed by this connect; reconnects must
         // not replay it. Passwords stay — the server still wants them.
@@ -427,6 +428,7 @@ impl Ts3Session {
                 .store(u32::from(new_clid), std::sync::atomic::Ordering::Relaxed);
             start_pump(&self.core, &new_conn, new_clid, shutdown.clone());
             prime_book(&self.core, &new_conn, new_clid).await;
+            self.core.bus.send(Event::RosterSynced);
 
             if policy.restore_state {
                 if let Some(channel) = old_channel {
@@ -725,6 +727,14 @@ async fn prime_book(core: &Arc<SessionCore>, conn: &Arc<UdpConnection>, clid: u1
             error = %e,
             "clientlist dump denied; roster limited to own-channel occupants"
         ),
+    }
+    // Most servers push `channellist` right after clientinit, but some runs
+    // skip the push (the integration test hit one) — request it too. The
+    // dump is idempotent against the pushed copy; guests without
+    // b_channel_info only get a warning and keep the pushed list.
+    match conn.exec(Command::new("channellist").opt("topic")).await {
+        Ok(rows) => apply_dump(core, "channellist", rows, clid),
+        Err(e) => tracing::warn!(error = %e, "channellist dump denied"),
     }
 }
 

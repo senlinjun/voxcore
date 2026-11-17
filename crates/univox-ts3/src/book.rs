@@ -412,7 +412,13 @@ pub fn apply_to_book(
             }
             events
         }
-        "channellistfinished" | "notifyclientsubscription" | "error" => Vec::new(),
+        // End of the pushed channellist: the initial channel set is fully
+        // applied. Announce roster readiness the same way prime_book does
+        // for the requested dumps — guests that cannot request the dump
+        // only ever see the pushed one (Event::RosterSynced is idempotent
+        // for consumers).
+        "channellistfinished" => vec![Event::RosterSynced],
+        "notifyclientsubscription" | "error" => Vec::new(),
         other => {
             if other.starts_with("notify") {
                 vec![ts3_raw(other, cmd)]
@@ -576,6 +582,15 @@ mod tests {
         assert_eq!(ch.name, "Default Channel");
         assert!(ch.is_default);
         assert!(ch.has_kind(ChannelKind::Voice) && ch.has_kind(ChannelKind::Text));
+    }
+
+    #[test]
+    fn channellistfinished_announces_roster_sync() {
+        let b = book();
+        let finished = Command::parse("channellistfinished").unwrap();
+        let events = apply_to_book(&b, 1, &finished, StreamOrigin::Client);
+        assert_eq!(events.len(), 1, "exactly one RosterSynced");
+        assert!(matches!(events[0], Event::RosterSynced));
     }
 
     #[test]

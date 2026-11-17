@@ -31,6 +31,12 @@ pub enum Event {
     TemporarilyDisconnected { reason: DisconnectReason },
     Reconnecting,
     Reconnected,
+    /// The bookkeeping mirror was just (re)primed with the login dumps
+    /// (channellist/clientlist). List dumps emit no per-row events, so this
+    /// is the one deterministic signal that the initial roster is readable
+    /// from the book — consumers must not rely on catching every dump row
+    /// through the event stream.
+    RosterSynced,
     Closed { reason: DisconnectReason },
     /// TS3: identity security level increased (FEATURES.md §3).
     IdentityLevelIncreased { level: u32 },
@@ -146,6 +152,7 @@ impl Event {
             | Event::TemporarilyDisconnected { .. }
             | Event::Reconnecting
             | Event::Reconnected
+            | Event::RosterSynced
             | Event::Closed { .. }
             | Event::IdentityLevelIncreased { .. } => Category::Connection,
             Event::ServerUpdated { .. }
