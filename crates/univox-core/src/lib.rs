@@ -35,8 +35,8 @@ pub use id::{
 pub use message::{Attachment, MessageContent, RichText, Span};
 pub use model::{
     Channel, ChannelKind, ChannelOptions, ConnectionStats, DisconnectReason, HostMessageMode,
-    Member, MemberState, Message, MessageTarget, OnlineState, Permanence, Role, SelfMember,
-    Server, VoiceState,
+    Member, MemberState, Message, MessageTarget, OnlineState, Permanence, Role, RtmpStreamInfo,
+    SelfMember, Server, VoiceState,
 };
 pub use ratelimit::{RateLimits, RateLimiter, TokenBucket};
 pub use session::{Driver, Session, SessionCore, SessionManager, StateCell};

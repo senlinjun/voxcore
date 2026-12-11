@@ -164,11 +164,19 @@ impl Command {
             out.push(' ');
             out.push_str(&escape(p));
         }
-        for (i, row) in self.params.iter().enumerate() {
+        let mut emitted_row = false;
+        for row in &self.params {
             if row.is_empty() {
                 continue;
             }
-            out.push(if i == 0 { ' ' } else { '|' });
+            if !emitted_row {
+                if !out.is_empty() {
+                    out.push(' ');
+                }
+                emitted_row = true;
+            } else {
+                out.push('|');
+            }
             let mut first = true;
             for (k, v) in row {
                 if !first {
@@ -270,6 +278,11 @@ mod tests {
             multi.serialize(),
             "channelcreate channel_name=a\\sb\\pc cpid=0"
         );
+
+        let mut nameless = Command::default();
+        nameless.params.push(vec![("cid".into(), "1".into())]);
+        nameless.params.push(vec![("cid".into(), "2".into())]);
+        assert_eq!(nameless.serialize(), "cid=1|cid=2");
     }
 
     #[test]

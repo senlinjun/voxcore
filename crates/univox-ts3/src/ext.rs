@@ -9,8 +9,8 @@ use async_trait::async_trait;
 
 use univox_core::error::{Error, Result};
 use univox_core::event::PluginCommandTarget;
-use univox_core::id::{DbId, MemberId, MessageId, RoleId};
-use univox_core::model::Message;
+use univox_core::id::{ChannelId, DbId, MemberId, MessageId, RoleId};
+use univox_core::model::{Message, RtmpStreamInfo};
 use univox_core::session::Session;
 use univox_ts3_proto::{Command, Row, RowExt, hash_password};
 
@@ -22,6 +22,23 @@ pub struct ClientMatch {
     pub member: MemberId,
     pub uid: String,
     pub nickname: String,
+}
+
+/// Ticket returned when reserving or requesting access to a channel's RTMP
+/// 1.0 stream (`univox_rtmp_publish_init` / `univox_rtmp_play_init`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RtmpStreamTicket {
+    pub stream_id: String,
+    pub channel: ChannelId,
+    pub app: String,
+    pub stream_key: String,
+    pub rtmp_host: String,
+    pub rtmp_port: u16,
+    pub rtmp_url: String,
+    pub has_password: bool,
+    pub publisher: Option<MemberId>,
+    pub publisher_nickname: Option<String>,
+    pub title: Option<String>,
 }
 
 /// An entry of the server-side client database (`clientdblist`).
@@ -544,6 +561,50 @@ pub trait Ts3Ext: Session {
         gfx_interval: Option<u64>,
         mode: Option<u8>,
     ) -> Result<()>;
+
+    // ---- Univox RTMP 1.0 channel streaming ----
+
+    /// Reserve the target channel's single RTMP publish slot (with optional
+    /// viewer password) and return a one-time publish ticket. Requires the
+    /// client to be in `channel`.
+    async fn init_rtmp_publish(
+        &self,
+        channel: &ChannelId,
+        title: &str,
+        password: Option<&str>,
+    ) -> Result<RtmpStreamTicket>;
+
+    /// Reserve the channel's RTMP slot and connect an [`univox_rtmp::RtmpPublisher`]
+    /// ready to stream metadata/audio/video frames.
+    async fn publish_rtmp(
+        &self,
+        channel: &ChannelId,
+        title: &str,
+        password: Option<&str>,
+    ) -> Result<(RtmpStreamTicket, univox_rtmp::RtmpPublisher)>;
+
+    /// Request a one-time RTMP playback ticket for `channel` (requires being in
+    /// `channel` and matching `password` if set).
+    async fn init_rtmp_play(
+        &self,
+        channel: &ChannelId,
+        password: Option<&str>,
+    ) -> Result<RtmpStreamTicket>;
+
+    /// Request a playback ticket and connect an [`univox_rtmp::RtmpSubscriber`]
+    /// receiving cached headers + live frames for `channel`.
+    async fn play_rtmp(
+        &self,
+        channel: &ChannelId,
+        password: Option<&str>,
+    ) -> Result<(RtmpStreamTicket, univox_rtmp::RtmpSubscriber)>;
+
+    /// Stop an active RTMP stream in `channel` (publisher or admin with
+    /// `b_rtmp_stream_force_stop`).
+    async fn stop_rtmp_stream(&self, channel: &ChannelId, reason: Option<&str>) -> Result<()>;
+
+    /// List live RTMP streams (all channels, or filtered to `channel`).
+    async fn rtmp_streams(&self, channel: Option<&ChannelId>) -> Result<Vec<RtmpStreamInfo>>;
 }
 
 /// The file-transfer path of a client's avatar: `/avatar_<hash>`, where
@@ -1654,6 +1715,172 @@ impl Ts3Ext for Ts3Session {
             cmd = cmd.param("virtualserver_hostbanner_mode", m);
         }
         self.exec_ok(cmd).await
+    }
+
+    async fn init_rtmp_publish(
+        &self,
+        channel: &ChannelId,
+        title: &str,
+        password: Option<&str>,
+    ) -> Result<RtmpStreamTicket> {
+        let mut cmd = Command::new("univox_rtmp_publish_init")
+            .param("cid", channel.as_u64().unwrap_or(0))
+            .param("title", title);
+        if let Some(pw) = password {
+            cmd = cmd.param("password", pw);
+        }
+        let rows = self.exec(cmd).await?;
+        let row = rows
+            .first()
+            .ok_or_else(|| Error::Other("empty response for univox_rtmp_publish_init".into()))?;
+        rtmp_ticket_from_row(row, channel)
+    }
+
+    async fn publish_rtmp(
+        &self,
+        channel: &ChannelId,
+        title: &str,
+        password: Option<&str>,
+    ) -> Result<(RtmpStreamTicket, univox_rtmp::RtmpPublisher)> {
+        let ticket = self.init_rtmp_publish(channel, title, password).await?;
+        let addr = self.resolve_rtmp_addr(&ticket.rtmp_host, ticket.rtmp_port);
+        let publisher = univox_rtmp::RtmpPublisher::connect(&addr, &ticket.app, &ticket.stream_key)
+            .await
+            .map_err(|e| Error::Network(e.to_string()))?;
+        Ok((ticket, publisher))
+    }
+
+    async fn init_rtmp_play(
+        &self,
+        channel: &ChannelId,
+        password: Option<&str>,
+    ) -> Result<RtmpStreamTicket> {
+        let mut cmd = Command::new("univox_rtmp_play_init")
+            .param("cid", channel.as_u64().unwrap_or(0));
+        if let Some(pw) = password {
+            cmd = cmd.param("password", pw);
+        }
+        let rows = self.exec(cmd).await?;
+        let row = rows
+            .first()
+            .ok_or_else(|| Error::Other("empty response for univox_rtmp_play_init".into()))?;
+        rtmp_ticket_from_row(row, channel)
+    }
+
+    async fn play_rtmp(
+        &self,
+        channel: &ChannelId,
+        password: Option<&str>,
+    ) -> Result<(RtmpStreamTicket, univox_rtmp::RtmpSubscriber)> {
+        let ticket = self.init_rtmp_play(channel, password).await?;
+        let addr = self.resolve_rtmp_addr(&ticket.rtmp_host, ticket.rtmp_port);
+        let subscriber =
+            univox_rtmp::RtmpSubscriber::connect(&addr, &ticket.app, &ticket.stream_key)
+                .await
+                .map_err(|e| Error::Network(e.to_string()))?;
+        Ok((ticket, subscriber))
+    }
+
+    async fn stop_rtmp_stream(&self, channel: &ChannelId, reason: Option<&str>) -> Result<()> {
+        let mut cmd = Command::new("univox_rtmp_stop")
+            .param("cid", channel.as_u64().unwrap_or(0));
+        if let Some(r) = reason {
+            cmd = cmd.param("reason", r);
+        }
+        self.exec_ok(cmd).await
+    }
+
+    async fn rtmp_streams(&self, channel: Option<&ChannelId>) -> Result<Vec<RtmpStreamInfo>> {
+        let mut cmd = Command::new("univox_rtmp_list");
+        if let Some(ch) = channel {
+            cmd = cmd.param("cid", ch.as_u64().unwrap_or(0));
+        }
+        let rows = self.exec(cmd).await?;
+        Ok(rows.iter().map(rtmp_info_from_row).collect())
+    }
+}
+
+fn rtmp_ticket_from_row(row: &Row, default_channel: &ChannelId) -> Result<RtmpStreamTicket> {
+    let stream_key = row
+        .get("stream_key")
+        .ok_or_else(|| Error::Other("missing stream_key in rtmp ticket".into()))?
+        .to_string();
+    let rtmp_port: u16 = row
+        .get("rtmp_port")
+        .and_then(|v| v.parse().ok())
+        .filter(|p| *p > 0)
+        .ok_or_else(|| Error::Other("invalid rtmp_port in rtmp ticket".into()))?;
+    let cid = row
+        .get("cid")
+        .and_then(|v| v.parse::<u64>().ok())
+        .map(ChannelId::from_u64)
+        .unwrap_or_else(|| default_channel.clone());
+    Ok(RtmpStreamTicket {
+        stream_id: row.get("stream_id").unwrap_or_default().to_string(),
+        channel: cid,
+        app: row.get("app").unwrap_or("live").to_string(),
+        stream_key,
+        rtmp_host: row.get("rtmp_host").unwrap_or_default().to_string(),
+        rtmp_port,
+        rtmp_url: row.get("rtmp_url").unwrap_or_default().to_string(),
+        has_password: row
+            .get("has_password")
+            .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true")),
+        publisher: row
+            .get("publisher_clid")
+            .and_then(|v| v.parse::<u64>().ok())
+            .filter(|id| *id > 0)
+            .map(MemberId::from_u64),
+        publisher_nickname: row.get("publisher_nickname").map(ToString::to_string),
+        title: row.get("title").map(ToString::to_string),
+    })
+}
+
+fn rtmp_info_from_row(row: &Row) -> RtmpStreamInfo {
+    RtmpStreamInfo {
+        stream_id: row.get("stream_id").unwrap_or_default().to_string(),
+        channel: ChannelId::from_u64(
+            row.get("cid").and_then(|v| v.parse().ok()).unwrap_or(0),
+        ),
+        publisher: MemberId::from_u64(
+            row.get("publisher_clid")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0),
+        ),
+        publisher_dbid: row
+            .get("publisher_cldbid")
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0),
+        publisher_uid: row.get("publisher_uid").unwrap_or_default().to_string(),
+        publisher_nickname: row
+            .get("publisher_nickname")
+            .unwrap_or_default()
+            .to_string(),
+        title: row.get("title").unwrap_or_default().to_string(),
+        has_password: row
+            .get("has_password")
+            .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true")),
+        viewer_count: row
+            .get("viewer_count")
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0),
+        started_at: row
+            .get("started_at")
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0),
+    }
+}
+
+impl Ts3Session {
+    fn resolve_rtmp_addr(&self, host: &str, port: u16) -> String {
+        let trimmed = host.trim();
+        if trimmed.is_empty() || trimmed == "0.0.0.0" || trimmed == "::" {
+            std::net::SocketAddr::new(self.conn().addr.ip(), port).to_string()
+        } else if trimmed.contains(':') && !trimmed.starts_with('[') {
+            format!("[{trimmed}]:{port}")
+        } else {
+            format!("{trimmed}:{port}")
+        }
     }
 }
 

@@ -5,7 +5,8 @@ use univox_core::event::{Event, RawEvent};
 use univox_core::id::{ChannelId, MemberId, MessageId};
 use univox_core::model::{
     Channel, ChannelKind, ClientMoveReason, HostMessageMode, Member, MemberLeftReason,
-    MemberState, Message, MessageTarget, OnlineState, Permanence, Server, VoiceState,
+    MemberState, Message, MessageTarget, OnlineState, Permanence, RtmpStreamInfo, Server,
+    VoiceState,
 };
 use univox_core::platform::Platform;
 use univox_ts3_proto::{Command, RowExt};
@@ -418,6 +419,53 @@ pub fn apply_to_book(
         // only ever see the pushed one (Event::RosterSynced is idempotent
         // for consumers).
         "channellistfinished" => vec![Event::RosterSynced],
+        "notifyunivoxrtmpstarted" => cmd
+            .rows()
+            .iter()
+            .map(|row| Event::RtmpStreamStarted {
+                stream: RtmpStreamInfo {
+                    stream_id: row.get("stream_id").unwrap_or_default().to_string(),
+                    channel: channel_id(row.get("cid").unwrap_or("0")),
+                    publisher: member_id(row.get("publisher_clid").unwrap_or("0")),
+                    publisher_dbid: row
+                        .get("publisher_cldbid")
+                        .and_then(|v| v.parse().ok())
+                        .unwrap_or(0),
+                    publisher_uid: row.get("publisher_uid").unwrap_or_default().to_string(),
+                    publisher_nickname: row
+                        .get("publisher_nickname")
+                        .unwrap_or_default()
+                        .to_string(),
+                    title: row.get("title").unwrap_or_default().to_string(),
+                    has_password: row
+                        .get("has_password")
+                        .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true")),
+                    viewer_count: row
+                        .get("viewer_count")
+                        .and_then(|v| v.parse().ok())
+                        .unwrap_or(0),
+                    started_at: row
+                        .get("started_at")
+                        .and_then(|v| v.parse().ok())
+                        .unwrap_or(0),
+                },
+            })
+            .collect(),
+        "notifyunivoxrtmpstopped" => cmd
+            .rows()
+            .iter()
+            .map(|row| Event::RtmpStreamStopped {
+                channel: channel_id(row.get("cid").unwrap_or("0")),
+                stream_id: row.get("stream_id").unwrap_or_default().to_string(),
+                publisher: member_id(row.get("publisher_clid").unwrap_or("0")),
+                reason: row.get("reason").unwrap_or_default().to_string(),
+                forced_by: row
+                    .get("invokerid")
+                    .and_then(|v| v.parse::<u64>().ok())
+                    .filter(|id| *id > 0)
+                    .map(MemberId::from_u64),
+            })
+            .collect(),
         "notifyclientsubscription" | "error" => Vec::new(),
         other => {
             if other.starts_with("notify") {

@@ -1,0 +1,25 @@
+[package]
+name = "univox-server"
+description = "Univox server daemon (univoxd) supporting native TeamSpeak 3 protocol"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "univoxd"
+path = "src/main.rs"
+
+[dependencies]
+univox-server-core.workspace = true
+univox-server-ts3.workspace = true
+univox-ts3-proto.workspace = true
+univox-rtmp.workspace = true
+tokio.workspace = true
+clap.workspace = true
+serde.workspace = true
+toml.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+thiserror.workspace = true
+base64.workspace = true

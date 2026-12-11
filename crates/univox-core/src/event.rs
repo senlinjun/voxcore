@@ -7,7 +7,8 @@ use tokio::sync::broadcast;
 
 use crate::id::{ChannelId, MemberId};
 use crate::model::{
-    Channel, ClientMoveReason, DisconnectReason, Member, MemberLeftReason, Message, Server,
+    Channel, ClientMoveReason, DisconnectReason, Member, MemberLeftReason, Message,
+    RtmpStreamInfo, Server,
 };
 
 /// An unmapped platform event, passed through verbatim (G3: no information
@@ -107,6 +108,17 @@ pub enum Event {
     /// TS3: plugin command relay (Ext, FEATURES.md §11.1).
     PluginCommandReceived { member: Option<MemberId>, payload: Vec<u8>, target: PluginCommandTarget },
 
+    /// Univox RTMP extension: live RTMP stream started in a channel.
+    RtmpStreamStarted { stream: RtmpStreamInfo },
+    /// Univox RTMP extension: live RTMP stream stopped (auto or admin forced).
+    RtmpStreamStopped {
+        channel: ChannelId,
+        stream_id: String,
+        publisher: MemberId,
+        reason: String,
+        forced_by: Option<MemberId>,
+    },
+
     /// Unmapped platform events pass through verbatim.
     Raw(RawEvent),
 }
@@ -178,7 +190,9 @@ impl Event {
             | Event::TalkPowerRequested { .. }
             | Event::AudioCanSendChanged { .. }
             | Event::AudioCanReceiveChanged { .. }
-            | Event::PluginCommandReceived { .. } => Category::Voice,
+            | Event::PluginCommandReceived { .. }
+            | Event::RtmpStreamStarted { .. }
+            | Event::RtmpStreamStopped { .. } => Category::Voice,
             Event::MessageCreated { .. }
             | Event::MessageEdited { .. }
             | Event::MessageDeleted { .. }
@@ -209,6 +223,8 @@ impl Event {
             Event::MemberVoiceJoined { channel, .. } => Some(channel.clone()),
             Event::MemberVoiceLeft { channel, .. } => Some(channel.clone()),
             Event::ClientMoved { channel, .. } => Some(channel.clone()),
+            Event::RtmpStreamStarted { stream } => Some(stream.channel.clone()),
+            Event::RtmpStreamStopped { channel, .. } => Some(channel.clone()),
             _ => None,
         };
         match related {

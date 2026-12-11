@@ -51,6 +51,7 @@
 // 子 crate 整体 re-export：univox::core::… / univox::ts3::… / univox::proto::…
 // 与 univox::voice::…（voice feature）。
 pub use univox_core as core;
+pub use univox_rtmp as rtmp;
 pub use univox_ts3 as ts3;
 pub use univox_ts3_proto as proto;
 #[cfg(feature = "voice")]
@@ -71,8 +72,8 @@ pub use univox_core::{
     message::{Attachment, MessageContent, RichText, Span},
     model::{
         Channel, ChannelKind, ChannelOptions, ConnectionStats, DisconnectReason, HostMessageMode,
-        Member, MemberState, Message, MessageTarget, OnlineState, Permanence, Role, SelfMember,
-        Server, VoiceState,
+        Member, MemberState, Message, MessageTarget, OnlineState, Permanence, Role,
+        RtmpStreamInfo, SelfMember, Server, VoiceState,
     },
     platform::Platform,
     ratelimit::{RateLimiter, RateLimits, TokenBucket},
@@ -83,6 +84,10 @@ pub use univox_core::{
 pub use univox_ts3::{
     avatar_path, map_proto_err, self_clid, ts3_capabilities, ChannelGroup, ClientDbEntry,
     ClientMatch, FileDownload, FileUpload, HandshakeOptions, QueryConnection, QueryOptions,
-    QuerySession, SelfUpdate, ServerGroup, TransferChannel, Ts3ConnectOptions, Ts3Driver, Ts3Ext,
-    Ts3Session, UdpConnection, WhisperList, WhisperTarget, WHISPER_MAX_TARGETS,
+    QuerySession, RtmpStreamTicket, SelfUpdate, ServerGroup, TransferChannel, Ts3ConnectOptions,
+    Ts3Driver, Ts3Ext, Ts3Session, UdpConnection, WhisperList, WhisperTarget,
+    WHISPER_MAX_TARGETS,
 };
+
+// --- RTMP 1.0 流媒体类型 ---
+pub use univox_rtmp::{Amf0Value, MediaKind, RtmpMediaFrame, RtmpPublisher, RtmpSubscriber};

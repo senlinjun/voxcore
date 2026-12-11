@@ -72,17 +72,16 @@ fn create_key_nonce(
     c_id: Option<u16>,
     p_id: u16,
     generation_id: u32,
-    iv: &[u8; 64],
+    iv: &[u8],
     cache: &mut KeyCache,
 ) -> ([u8; 16], [u8; 16]) {
     let entry = &mut cache[p_type as usize][usize::from(c_id.is_some())];
     if entry.generation_id != generation_id {
-        let mut temp = [0u8; 70];
-        temp[0] = direction_byte(c_id);
-        temp[1] = p_type.to_u8();
-        temp[2..6].copy_from_slice(&generation_id.to_be_bytes());
-        temp[6..].copy_from_slice(iv);
-        let keynonce = Sha256::digest(temp);
+        let mut hasher = Sha256::new();
+        hasher.update([direction_byte(c_id), p_type.to_u8()]);
+        hasher.update(generation_id.to_be_bytes());
+        hasher.update(iv);
+        let keynonce = hasher.finalize();
         entry.generation_id = generation_id;
         entry.key.copy_from_slice(&keynonce[..16]);
         entry.nonce.copy_from_slice(&keynonce[16..]);
@@ -120,7 +119,7 @@ pub fn encrypt(
     has_client_id: bool,
     p_id: u16,
     generation_id: u32,
-    iv: &[u8; 64],
+    iv: &[u8],
     cache: &mut KeyCache,
 ) -> Result<()> {
     let header = Header::new(direction, raw)?;
@@ -149,7 +148,7 @@ pub fn decrypt(
     p_type: PacketType,
     p_id: u16,
     generation_id: u32,
-    iv: &[u8; 64],
+    iv: &[u8],
     cache: &mut KeyCache,
 ) -> Result<Vec<u8>> {
     let header = Header::new(direction, raw)?;
@@ -195,6 +194,61 @@ pub fn compute_iv_mac(
     let mut shared_mac = [0u8; 8];
     shared_mac.copy_from_slice(&mac[..8]);
     (shared_iv, shared_mac)
+}
+
+/// Server-side symmetric helper to compute the shared IV (64 bytes) and MAC
+/// (8 bytes) from `(alpha, beta, server_ephemeral_priv, client_ephemeral_pub)`.
+pub fn compute_iv_mac_server(
+    alpha: &[u8; 10],
+    beta: &[u8; 54],
+    server_ek_priv: &curve25519_dalek::scalar::Scalar,
+    client_ek: &curve25519_dalek::edwards::EdwardsPoint,
+) -> ([u8; 64], [u8; 8]) {
+    compute_iv_mac(alpha, beta, server_ek_priv, client_ek)
+}
+
+/// Compute the raw 32-byte P-256 ECDH shared secret X-coordinate (used by legacy `initivexpand`).
+pub fn compute_p256_shared_secret(
+    priv_key: &crate::keys::EccKeyPrivP256,
+    pub_key: &crate::keys::EccKeyPubP256,
+) -> [u8; 32] {
+    let shared = p256::ecdh::diffie_hellman(priv_key.0.to_nonzero_scalar(), pub_key.0.as_affine());
+    let bytes = shared.raw_secret_bytes();
+    let mut out = [0u8; 32];
+    out.copy_from_slice(bytes);
+    out
+}
+
+/// Legacy (< 3.1 `initivexpand`) SharedIV (20 bytes) and SharedMac (8 bytes).
+pub fn compute_iv_mac_legacy(
+    alpha: &[u8; 10],
+    beta: &[u8; 10],
+    shared_x: &[u8; 32],
+) -> ([u8; 20], [u8; 8]) {
+    let mut shared_iv = [0u8; 20];
+    shared_iv.copy_from_slice(&sha1::Sha1::digest(shared_x));
+    for (i, a) in alpha.iter().enumerate() {
+        shared_iv[i] ^= a;
+    }
+    for (i, b) in beta.iter().enumerate() {
+        shared_iv[i + 10] ^= b;
+    }
+    let mac = sha1::Sha1::digest(shared_iv);
+    let mut shared_mac = [0u8; 8];
+    shared_mac.copy_from_slice(&mac[..8]);
+    (shared_iv, shared_mac)
+}
+
+/// Compress a command payload with QuickLZ Level 1.
+pub fn compress_command(data: &[u8]) -> Vec<u8> {
+    quicklz::compress(data, quicklz::CompressionLevel::Lvl1)
+}
+
+/// Decompress a QuickLZ Level 1 command payload up to `max_len` bytes.
+pub fn decompress_command(data: &[u8], max_len: usize) -> Result<Vec<u8>> {
+    let mut cursor = std::io::Cursor::new(data);
+    quicklz::decompress(&mut cursor, max_len as u32)
+        .map_err(|e| Error::Protocol(format!("quicklz: {e}")))
 }
 
 /// Number of leading zero bits of sha1(omega || offset) — the hash-cash level.
@@ -315,6 +369,35 @@ mod tests {
             }
         }
         assert!(found);
+    }
+
+    #[test]
+    fn legacy_p256_shared_iv_20_roundtrip() {
+        let a_priv = crate::keys::EccKeyPrivP256::create();
+        let b_priv = crate::keys::EccKeyPrivP256::create();
+        let s1 = compute_p256_shared_secret(&a_priv, &b_priv.to_pub());
+        let s2 = compute_p256_shared_secret(&b_priv, &a_priv.to_pub());
+        assert_eq!(s1, s2);
+
+        let alpha = *b"0123456789";
+        let beta = *b"abcdefghij";
+        let (iv, mac) = compute_iv_mac_legacy(&alpha, &beta, &s1);
+        assert_eq!(iv.len(), 20);
+        assert_eq!(mac.len(), 8);
+
+        let mut cache_enc = new_key_cache();
+        let mut cache_dec = new_key_cache();
+        let mut raw = build_packet(
+            Direction::C2S,
+            Flags::empty(),
+            PacketType::Command,
+            1,
+            0,
+            b"clientinit client_nickname=legacy",
+        );
+        encrypt(&mut raw, Direction::C2S, PacketType::Command, true, 1, 0, &iv, &mut cache_enc).unwrap();
+        let plain = decrypt(&mut raw, Direction::C2S, PacketType::Command, 1, 0, &iv, &mut cache_dec).unwrap();
+        assert_eq!(plain, b"clientinit client_nickname=legacy");
     }
 }
 

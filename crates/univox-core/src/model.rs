@@ -288,6 +288,21 @@ pub enum ClientMoveReason {
     Other(String),
 }
 
+/// Active RTMP 1.0 live stream metadata bound to a channel (Univox extension).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RtmpStreamInfo {
+    pub stream_id: String,
+    pub channel: ChannelId,
+    pub publisher: MemberId,
+    pub publisher_dbid: u64,
+    pub publisher_uid: String,
+    pub publisher_nickname: String,
+    pub title: String,
+    pub has_password: bool,
+    pub viewer_count: u64,
+    pub started_at: u64,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

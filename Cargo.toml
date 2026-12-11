@@ -3,10 +3,14 @@ resolver = "2"
 members = [
     "crates/univox-core",
     "crates/univox-ts3-proto",
+    "crates/univox-rtmp",
     "crates/univox-ts3",
     "crates/univox-voice",
     "crates/univox",
     "crates/test-support",
+    "crates/univox-server-core",
+    "crates/univox-server-ts3",
+    "crates/univox-server",
 ]
 
 [workspace.package]
@@ -31,6 +35,9 @@ rand = "0.8"
 base64 = "0.22"
 bitflags = "2"
 serde_json = "1"
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+clap = { version = "4", features = ["derive"] }
 
 # voice
 audiopus = "0.3.0-rc.0"
@@ -42,16 +49,24 @@ eax = "0.5"
 sha1 = "0.10"
 sha2 = "0.10"
 md-5 = "0.10"
+hmac = "0.12"
 num-bigint-dig = "0.8"
+quicklz = "0.3"
+
+# storage
+rusqlite = { version = "0.32", features = ["bundled"] }
 
 # univox crates (version for crates.io publish; path wins locally)
 univox-core = { version = "0.1.0", path = "crates/univox-core" }
 univox-ts3-proto = { version = "0.1.0", path = "crates/univox-ts3-proto" }
+univox-rtmp = { version = "0.1.0", path = "crates/univox-rtmp" }
 # default-features = false：让继承方（门面 univox）的 voice feature 统一门控
 # audiopus——关闭 voice 时静态 libopus 不进入依赖树。成员侧的
 # default-features = false 对 workspace 继承会被忽略，必须写在这里。
 univox-ts3 = { version = "0.1.0", path = "crates/univox-ts3", default-features = false }
 univox-voice = { version = "0.1.0", path = "crates/univox-voice" }
+univox-server-core = { version = "0.1.0", path = "crates/univox-server-core" }
+univox-server-ts3 = { version = "0.1.0", path = "crates/univox-server-ts3" }
 
 # test
 test-support = { path = "crates/test-support" }

@@ -154,6 +154,165 @@ impl Licenses {
     }
 }
 
+/// Offset applied to TS3 license block timestamps (`0x50e22700` = 2013-01-01).
+pub const LICENSE_TIMESTAMP_OFFSET: u64 = 0x50e2_2700;
+
+/// Result of issuing a TS3 server license chain + ephemeral leaf scalar.
+#[derive(Debug, Clone)]
+pub struct SignedLicenseChain {
+    pub license_bytes: Vec<u8>,
+    /// Present for self-signed chains (sent as `root=` in `initivexpand2`);
+    /// `None` for chains rooted at the official TeamSpeak `ROOT_KEY`.
+    pub root_pub: Option<[u8; 32]>,
+    pub ephemeral_priv: Scalar,
+}
+
+fn clamp_hash_scalar(block_without_kind: &[u8]) -> Scalar {
+    let mut hash_key = Sha512::digest(block_without_kind);
+    hash_key[0] &= 248;
+    hash_key[31] &= 63;
+    hash_key[31] |= 64;
+    Scalar::from_bytes_mod_order(hash_key[..32].try_into().unwrap())
+}
+
+fn to_license_ts(unix_secs: u64) -> u32 {
+    unix_secs
+        .saturating_sub(LICENSE_TIMESTAMP_OFFSET)
+        .min(u32::MAX as u64) as u32
+}
+
+fn random_scalar() -> Scalar {
+    use rand::RngCore;
+    let mut bytes = [0u8; 32];
+    rand::thread_rng().fill_bytes(&mut bytes);
+    bytes[0] &= 248;
+    bytes[31] &= 63;
+    bytes[31] |= 64;
+    Scalar::from_bytes_mod_order(bytes)
+}
+
+/// Builder for TS3 server license chains (self-signed or external prefix).
+pub struct LicenseChainBuilder;
+
+impl LicenseChainBuilder {
+    /// Generate a Curve25519 Edwards root keypair `(priv_scalar, compressed_pub)`.
+    pub fn generate_root_keypair() -> (Scalar, [u8; 32]) {
+        let priv_scalar = random_scalar();
+        let pub_bytes = (curve25519_dalek::constants::ED25519_BASEPOINT_POINT * priv_scalar)
+            .compress()
+            .to_bytes();
+        (priv_scalar, pub_bytes)
+    }
+
+    /// Encode a `Server` (type 2) license block.
+    pub fn build_server_block(
+        pub_bytes: [u8; 32],
+        not_valid_before: u32,
+        not_valid_after: u32,
+        license_type: u8,
+        max_clients: u32,
+        issuer: &str,
+    ) -> Vec<u8> {
+        let mut block = Vec::with_capacity(48 + issuer.len() + 1);
+        block.push(0x00);
+        block.extend_from_slice(&pub_bytes);
+        block.push(0x02);
+        block.extend_from_slice(&not_valid_before.to_be_bytes());
+        block.extend_from_slice(&not_valid_after.to_be_bytes());
+        block.push(license_type);
+        block.extend_from_slice(&max_clients.to_be_bytes());
+        block.extend_from_slice(issuer.as_bytes());
+        block.push(0x00);
+        block
+    }
+
+    /// Encode an `Ephemeral` (type 32) license block.
+    pub fn build_ephemeral_block(
+        pub_bytes: [u8; 32],
+        not_valid_before: u32,
+        not_valid_after: u32,
+    ) -> Vec<u8> {
+        let mut block = Vec::with_capacity(BLOCK_MIN_LEN);
+        block.push(0x00);
+        block.extend_from_slice(&pub_bytes);
+        block.push(0x20);
+        block.extend_from_slice(&not_valid_before.to_be_bytes());
+        block.extend_from_slice(&not_valid_after.to_be_bytes());
+        block
+    }
+
+    /// Issue a 2-block self-signed license chain (`Server` + `Ephemeral`) rooted
+    /// at `(root_priv, root_pub)`.
+    pub fn issue_self_signed(
+        root_priv: &Scalar,
+        root_pub: [u8; 32],
+        issuer: &str,
+        max_clients: u32,
+        now_unix: u64,
+    ) -> SignedLicenseChain {
+        let base = curve25519_dalek::constants::ED25519_BASEPOINT_POINT;
+        let nvb = to_license_ts(now_unix.saturating_sub(3600));
+        let nva = to_license_ts(now_unix.saturating_add(365 * 24 * 3600));
+        let nvb_eph = to_license_ts(now_unix.saturating_sub(3600));
+        let nva_eph = to_license_ts(now_unix.saturating_add(12 * 3600));
+
+        let k1 = random_scalar();
+        let p1 = (base * k1).compress().to_bytes();
+        let block1 = Self::build_server_block(p1, nvb, nva, 7, max_clients, issuer);
+        let h1 = clamp_hash_scalar(&block1[1..]);
+        let s1 = k1 * h1 + root_priv;
+
+        let k2 = random_scalar();
+        let p2 = (base * k2).compress().to_bytes();
+        let block2 = Self::build_ephemeral_block(p2, nvb_eph, nva_eph);
+        let h2 = clamp_hash_scalar(&block2[1..]);
+        let s2 = k2 * h2 + s1;
+
+        let mut license_bytes = Vec::with_capacity(1 + block1.len() + block2.len());
+        license_bytes.push(1u8);
+        license_bytes.extend_from_slice(&block1);
+        license_bytes.extend_from_slice(&block2);
+
+        SignedLicenseChain {
+            license_bytes,
+            root_pub: Some(root_pub),
+            ephemeral_priv: s2,
+        }
+    }
+
+    /// Append a fresh `Ephemeral` block to an existing external license chain
+    /// (whose leaf private key is `parent_priv`).
+    pub fn append_ephemeral(
+        prefix_bytes: &[u8],
+        parent_priv: &Scalar,
+        now_unix: u64,
+    ) -> Result<SignedLicenseChain> {
+        let parsed = Licenses::parse(prefix_bytes.to_vec())?;
+        if parsed.blocks.is_empty() || parsed.blocks.len() >= 8 {
+            return Err(Error::Crypto("invalid external license block count".into()));
+        }
+        let nvb = to_license_ts(now_unix.saturating_sub(60));
+        let nva = to_license_ts(now_unix.saturating_add(24 * 3600));
+        let k2 = random_scalar();
+        let p2 = (curve25519_dalek::constants::ED25519_BASEPOINT_POINT * k2)
+            .compress()
+            .to_bytes();
+        let block2 = Self::build_ephemeral_block(p2, nvb, nva);
+        let h2 = clamp_hash_scalar(&block2[1..]);
+        let s2 = k2 * h2 + parent_priv;
+
+        let mut license_bytes = Vec::with_capacity(prefix_bytes.len() + block2.len());
+        license_bytes.extend_from_slice(prefix_bytes);
+        license_bytes.extend_from_slice(&block2);
+
+        Ok(SignedLicenseChain {
+            license_bytes,
+            root_pub: None,
+            ephemeral_priv: s2,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -201,5 +360,27 @@ mod tests {
             0x38, 0xfd, 0x14, 0xae, 0x06, 0x67, 0x09, 0x16,
         ];
         assert_eq!(iv, expected);
+    }
+
+    #[test]
+    fn self_signed_chain_roundtrip_and_ecdh() {
+        let (root_priv, root_pub) = LicenseChainBuilder::generate_root_keypair();
+        let chain = LicenseChainBuilder::issue_self_signed(&root_priv, root_pub, "Univox", 32, 1_750_000_000);
+        let parsed = Licenses::parse(chain.license_bytes.clone()).unwrap();
+        let root_point = CompressedEdwardsY(chain.root_pub.unwrap()).decompress().unwrap();
+        let derived_pub = parsed.derive_public_key_from(root_point).unwrap();
+        let expected_pub = curve25519_dalek::constants::ED25519_BASEPOINT_POINT * chain.ephemeral_priv;
+        assert_eq!(derived_pub.compress().to_bytes(), expected_pub.compress().to_bytes());
+
+        // Verify symmetric ECDH produces identical SharedIV & SharedMac.
+        let alpha = [1u8; 10];
+        let beta = [2u8; 54];
+        let client_priv = Scalar::from_bytes_mod_order([7u8; 32]);
+        let client_pub = curve25519_dalek::constants::ED25519_BASEPOINT_POINT * client_priv;
+        let (c_iv, c_mac) = crate::crypto::compute_iv_mac(&alpha, &beta, &client_priv, &derived_pub);
+        let (s_iv, s_mac) =
+            crate::crypto::compute_iv_mac(&alpha, &beta, &chain.ephemeral_priv, &client_pub);
+        assert_eq!(c_iv, s_iv);
+        assert_eq!(c_mac, s_mac);
     }
 }

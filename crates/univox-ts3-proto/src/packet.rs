@@ -16,8 +16,10 @@ pub const MAX_UDP_PACKET_LENGTH: usize = 500;
 /// Packet id used for all Init1 packets (0x65 = 101).
 pub const INIT_PACKET_ID: u16 = 0x65;
 pub const INIT1_MAC: &[u8; 8] = b"TS3INIT1";
-/// Max size of a command packet's payload (data part).
+/// Max size of a C2S command packet's payload (data part).
 pub const MAX_COMMAND_DATA: usize = MAX_UDP_PACKET_LENGTH - C2S_HEADER_LEN;
+/// Max size of an S2C command packet's payload (data part).
+pub const MAX_S2C_COMMAND_DATA: usize = MAX_UDP_PACKET_LENGTH - S2C_HEADER_LEN;
 /// Upper bound for accumulated fragmented command data.
 pub const MAX_FRAGMENTS_LENGTH: usize = 0x4000;
 
@@ -292,6 +294,109 @@ pub fn parse_s2c_init(data: &[u8]) -> Result<(Header<'_>, S2CInitData)> {
     Ok((header, data))
 }
 
+/// A parsed C→S Init1 packet.
+#[derive(Debug, Clone, PartialEq)]
+pub enum C2SInitData {
+    Init0 {
+        timestamp: u32,
+        random0: [u8; 4],
+    },
+    Init2 {
+        random1: [u8; 16],
+        random0_r: [u8; 4],
+    },
+    Init4 {
+        x: [u8; 64],
+        n: [u8; 64],
+        level: u32,
+        random2: [u8; 100],
+        y: [u8; 64],
+        clientinitiv: String,
+    },
+}
+
+/// Parse a C→S Init1 packet (steps 0, 2, 4).
+pub fn parse_c2s_init_full(data: &[u8]) -> Result<(Header<'_>, u32, C2SInitData)> {
+    let header = Header::new(Direction::C2S, data)?;
+    if header.packet_type()? != PacketType::Init || header.mac() != INIT1_MAC {
+        return Err(Error::Protocol("not an init1 packet".into()));
+    }
+    let content = header.content();
+    if content.len() < 5 {
+        return Err(Error::Protocol("c2s init packet too short".into()));
+    }
+    let version = u32::from_be_bytes(content[0..4].try_into().unwrap());
+    let step = content[4];
+    let parsed = match step {
+        0 => {
+            if content.len() < 21 {
+                return Err(Error::Protocol("c2s init0 too short".into()));
+            }
+            C2SInitData::Init0 {
+                timestamp: u32::from_be_bytes(content[5..9].try_into().unwrap()),
+                random0: content[9..13].try_into().unwrap(),
+            }
+        }
+        2 => {
+            if content.len() < 25 {
+                return Err(Error::Protocol("c2s init2 too short".into()));
+            }
+            C2SInitData::Init2 {
+                random1: content[5..21].try_into().unwrap(),
+                random0_r: content[21..25].try_into().unwrap(),
+            }
+        }
+        4 => {
+            if content.len() < 301 {
+                return Err(Error::Protocol("c2s init4 too short".into()));
+            }
+            let clientinitiv = String::from_utf8(content[301..].to_vec())
+                .map_err(|_| Error::Protocol("init4 clientinitiv is not utf-8".into()))?;
+            C2SInitData::Init4 {
+                x: content[5..69].try_into().unwrap(),
+                n: content[69..133].try_into().unwrap(),
+                level: u32::from_be_bytes(content[133..137].try_into().unwrap()),
+                random2: content[137..237].try_into().unwrap(),
+                y: content[237..301].try_into().unwrap(),
+                clientinitiv,
+            }
+        }
+        other => return Err(Error::Protocol(format!("invalid c2s init step {other}"))),
+    };
+    Ok((header, version, parsed))
+}
+
+/// S→C Init1 step 1.
+pub fn build_s2c_init1(random1: &[u8; 16], random0_r: &[u8; 4]) -> Vec<u8> {
+    let mut content = Vec::with_capacity(21);
+    content.push(1);
+    content.extend_from_slice(random1);
+    content.extend_from_slice(random0_r);
+    let mut p = build_packet(Direction::S2C, Flags::empty(), PacketType::Init, INIT_PACKET_ID, 0, &content);
+    p[0..8].copy_from_slice(INIT1_MAC);
+    p
+}
+
+/// S→C Init1 step 3 (RSA puzzle challenge).
+pub fn build_s2c_init3(x: &[u8; 64], n: &[u8; 64], level: u32, random2: &[u8; 100]) -> Vec<u8> {
+    let mut content = Vec::with_capacity(233);
+    content.push(3);
+    content.extend_from_slice(x);
+    content.extend_from_slice(n);
+    content.extend_from_slice(&level.to_be_bytes());
+    content.extend_from_slice(random2);
+    let mut p = build_packet(Direction::S2C, Flags::empty(), PacketType::Init, INIT_PACKET_ID, 0, &content);
+    p[0..8].copy_from_slice(INIT1_MAC);
+    p
+}
+
+/// S→C Init1 step 127 (ask client to restart Init0).
+pub fn build_s2c_init127() -> Vec<u8> {
+    let mut p = build_packet(Direction::S2C, Flags::empty(), PacketType::Init, INIT_PACKET_ID, 0, &[127]);
+    p[0..8].copy_from_slice(INIT1_MAC);
+    p
+}
+
 /// Parse the clientinitiv command embedded in an S2C init? No — the client
 /// sends it; the server's init4 equivalent is the `initivexpand2` command.
 /// (Kept for the dump tool.)
@@ -345,6 +450,16 @@ pub fn build_c2s_voice(id: u16, codec: u8, data: &[u8]) -> Vec<u8> {
     content
 }
 
+/// Build an S→C voice or whisper payload (`[id(2)][from(2)][codec(1)][data]`).
+pub fn build_s2c_voice(id: u16, from: u16, codec: u8, data: &[u8]) -> Vec<u8> {
+    let mut content = Vec::with_capacity(5 + data.len());
+    content.extend_from_slice(&id.to_be_bytes());
+    content.extend_from_slice(&from.to_be_bytes());
+    content.push(codec);
+    content.extend_from_slice(data);
+    content
+}
+
 pub fn build_c2s_whisper(
     id: u16,
     codec: u8,
@@ -374,7 +489,7 @@ pub fn build_c2s_whisper(
 /// whisper packets the NEWPROTOCOL flag selects the target-list format
 /// vs. the newprotocol group-target format.
 pub fn parse_voice(direction: Direction, p_type: PacketType, flags: Flags, content: &[u8]) -> Result<VoiceData> {
-    if content.len() < 4 {
+    if content.len() < 3 {
         return Err(Error::Protocol("voice packet too short".into()));
     }
     let id = u16::from_be_bytes([content[0], content[1]]);
@@ -385,6 +500,9 @@ pub fn parse_voice(direction: Direction, p_type: PacketType, flags: Flags, conte
             Ok(VoiceData::C2S { id, codec, data: rest.to_vec() })
         }
         (Direction::S2C, PacketType::Voice) => {
+            if content.len() < 5 {
+                return Err(Error::Protocol("s2c voice packet too short".into()));
+            }
             let from = u16::from_be_bytes([content[2], content[3]]);
             let codec = content[4];
             let data = content[5..].to_vec();
@@ -406,14 +524,15 @@ pub fn parse_voice(direction: Direction, p_type: PacketType, flags: Flags, conte
                     data: rest[10..].to_vec(),
                 })
             } else {
-                // Legacy target-list whisper format is only produced by
-                // [`build_c2s_whisper`]; plain voice is parsed above.
-                let codec = content[2];
                 if rest.len() < 2 {
                     return Err(Error::Protocol("whisper packet too short".into()));
                 }
                 let channels_n = rest[0] as usize;
                 let clients_n = rest[1] as usize;
+                let needed = 2 + channels_n * 8 + clients_n * 2;
+                if rest.len() < needed {
+                    return Err(Error::Protocol("whisper target list truncated".into()));
+                }
                 let mut off = 2;
                 let mut channels = Vec::with_capacity(channels_n);
                 for _ in 0..channels_n {
@@ -439,6 +558,9 @@ pub fn parse_voice(direction: Direction, p_type: PacketType, flags: Flags, conte
             }
         }
         (Direction::S2C, PacketType::VoiceWhisper) => {
+            if content.len() < 5 {
+                return Err(Error::Protocol("s2c whisper packet too short".into()));
+            }
             let from = u16::from_be_bytes([content[2], content[3]]);
             let codec = content[4];
             let data = content[5..].to_vec();
@@ -544,5 +666,98 @@ mod tests {
         assert!(h.flags().unwrap().contains(Flags::NEWPROTOCOL));
         assert_eq!(h.meta(), &raw[8..13]);
         assert_eq!(h.content(), b"x");
+    }
+
+    #[test]
+    fn c2s_and_s2c_init_roundtrip() {
+        let init0 = build_c2s_init0(12345, 1_700_000_000, &[1, 2, 3, 4]);
+        let (_, ver, data) = parse_c2s_init_full(&init0).unwrap();
+        assert_eq!(ver, 12345);
+        assert_eq!(
+            data,
+            C2SInitData::Init0 {
+                timestamp: 1_700_000_000,
+                random0: [1, 2, 3, 4]
+            }
+        );
+
+        let s1 = build_s2c_init1(&[9u8; 16], &[4, 3, 2, 1]);
+        let (_, s1_parsed) = parse_s2c_init(&s1).unwrap();
+        assert_eq!(
+            s1_parsed,
+            S2CInitData::Init1 {
+                random1: [9u8; 16],
+                random0_r: [4, 3, 2, 1]
+            }
+        );
+
+        let init2 = build_c2s_init2(12345, &[9u8; 16], &[4, 3, 2, 1]);
+        let (_, _, d2) = parse_c2s_init_full(&init2).unwrap();
+        assert_eq!(
+            d2,
+            C2SInitData::Init2 {
+                random1: [9u8; 16],
+                random0_r: [4, 3, 2, 1]
+            }
+        );
+
+        let s3 = build_s2c_init3(&[1u8; 64], &[2u8; 64], 500, &[7u8; 100]);
+        let (_, s3_parsed) = parse_s2c_init(&s3).unwrap();
+        assert_eq!(
+            s3_parsed,
+            S2CInitData::Init3 {
+                x: [1u8; 64],
+                n: [2u8; 64],
+                level: 500,
+                random2: [7u8; 100]
+            }
+        );
+
+        let s127 = build_s2c_init127();
+        assert_eq!(parse_s2c_init(&s127).unwrap().1, S2CInitData::Init127);
+
+        let init4 = build_c2s_init4(
+            12345,
+            &[1u8; 64],
+            &[2u8; 64],
+            500,
+            &[7u8; 100],
+            &[3u8; 64],
+            &[4u8; 10],
+            b"omega_bytes",
+            "",
+        );
+        let (_, _, d4) = parse_c2s_init_full(&init4).unwrap();
+        match d4 {
+            C2SInitData::Init4 { level, clientinitiv, .. } => {
+                assert_eq!(level, 500);
+                assert!(clientinitiv.starts_with("clientinitiv "));
+            }
+            other => panic!("unexpected: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn empty_voice_end_of_stream_roundtrip() {
+        let c2s_eos = build_c2s_voice(42, CODEC_OPUS_VOICE, &[]);
+        assert_eq!(
+            parse_voice(Direction::C2S, PacketType::Voice, Flags::empty(), &c2s_eos).unwrap(),
+            VoiceData::C2S {
+                id: 42,
+                codec: CODEC_OPUS_VOICE,
+                data: vec![]
+            }
+        );
+
+        let s2c_eos = build_s2c_voice(42, 7, CODEC_OPUS_VOICE, &[]);
+        assert_eq!(
+            parse_voice(Direction::S2C, PacketType::Voice, Flags::empty(), &s2c_eos).unwrap(),
+            VoiceData::S2C {
+                id: 42,
+                from: 7,
+                codec: CODEC_OPUS_VOICE,
+                data: vec![]
+            }
+        );
     }
 }

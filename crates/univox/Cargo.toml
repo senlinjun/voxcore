@@ -16,6 +16,7 @@ univox-core.workspace = true
 # 关闭时 audiopus（静态 libopus）不得进入依赖树。
 univox-ts3.workspace = true
 univox-ts3-proto.workspace = true
+univox-rtmp.workspace = true
 univox-voice = { workspace = true, optional = true }
 tokio.workspace = true
 futures.workspace = true
