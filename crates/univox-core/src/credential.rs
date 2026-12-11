@@ -6,37 +6,18 @@ use std::sync::RwLock;
 
 use crate::error::Result;
 
-/// Platform credential kinds (FEATURES.md §3 table).
+/// Authentication credential for connecting to a Univox server.
 #[derive(Debug, Clone)]
 pub enum Credential {
-    /// TS3 client identity string (official format) — see §3 Ts3Identity.
-    Ts3Identity { identity: String },
-    /// TS3 ServerQuery login (serveradmin / password).
-    Ts3QueryLogin { username: String, password: String },
-    /// KOOK `Authorization: Bot <token>`.
-    KookBotToken { token: String },
-    /// KOOK OAuth2 bearer token + refresh token.
-    KookOauth2 { access_token: String, refresh_token: Option<String> },
-    /// KOOK webhook verification material.
-    KookWebhookSecret { verify_token: String, encrypt_key: String },
-    /// OOPZ account login (reverse-engineered protocol).
-    OopzAccount { account: String, password: String },
-    /// Anonymous/insecure platform access (e.g. TS3 without identity).
+    /// Anonymous guest/member access (optional server password lives on `ConnectOptions` extension or empty).
     Anonymous,
+    /// Access token or admin privilege token.
+    Token { token: String },
 }
 
 impl Credential {
     pub fn platform(&self) -> crate::platform::Platform {
-        match self {
-            Credential::Ts3Identity { .. } | Credential::Ts3QueryLogin { .. } => {
-                crate::platform::Platform::Ts3
-            }
-            Credential::KookBotToken { .. }
-            | Credential::KookOauth2 { .. }
-            | Credential::KookWebhookSecret { .. } => crate::platform::Platform::Kook,
-            Credential::OopzAccount { .. } => crate::platform::Platform::Oopz,
-            Credential::Anonymous => crate::platform::Platform::Ts3,
-        }
+        crate::platform::Platform::Univox
     }
 }
 
@@ -107,13 +88,12 @@ mod tests {
         let store = InMemoryCredentialStore::new();
         store.put(
             "my-server",
-            Credential::Ts3QueryLogin {
-                username: "serveradmin".into(),
-                password: "pw".into(),
+            Credential::Token {
+                token: "adm_secret".into(),
             },
         );
         match store.get("my-server") {
-            Some(Credential::Ts3QueryLogin { username, .. }) => assert_eq!(username, "serveradmin"),
+            Some(Credential::Token { token }) => assert_eq!(token, "adm_secret"),
             other => panic!("unexpected: {other:?}"),
         }
         assert!(store.remove("my-server").is_some());

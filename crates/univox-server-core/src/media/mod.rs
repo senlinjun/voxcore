@@ -1,12 +1,11 @@
-//! Media routing layer (`VoiceRouter` for low-latency audio and `RtmpManager`
-//! for per-channel RTMP 1.0 streaming).
+//! Media subsystems: real-time voice routing, channel file transfer, and RTMP 1.0 streaming.
 
+pub mod files;
 pub mod rtmp;
 pub mod voice;
 
+pub use files::{FileTransferManager, PendingTransfer, TransferKind};
 pub use rtmp::{
     RtmpManager, RtmpPlayTicket, RtmpPublishTicket, RtmpStoppedInfo, RtmpStreamInfo,
 };
-pub use voice::{
-    ChannelVoiceMeta, OutboundVoiceFrame, VoicePeerSnapshot, VoiceRouter, VoiceTarget,
-};
+pub use voice::{VoicePeerSnapshot, VoiceRouter, VoiceTarget};

@@ -94,12 +94,12 @@ mod tests {
         .is_retryable());
         assert_eq!(
             Error::Platform {
-                platform: crate::platform::Platform::Ts3,
-                code: 520,
+                platform: crate::platform::Platform::Univox,
+                code: 401,
                 message: "invalid login".into()
             }
             .server_id(),
-            Some(520)
+            Some(401)
         );
     }
 }

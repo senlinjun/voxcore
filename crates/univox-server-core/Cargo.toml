@@ -1,6 +1,6 @@
 [package]
 name = "univox-server-core"
-description = "Protocol-agnostic single-instance voice/chat server core engine for Univox"
+description = "Lightweight core engine for Univox server: channels, members, voice routing, file transfer, RTMP streaming"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,16 +11,14 @@ default = ["sqlite"]
 sqlite = ["dep:rusqlite"]
 
 [dependencies]
-univox-ts3-proto.workspace = true
+univox-proto.workspace = true
 univox-rtmp.workspace = true
 tokio.workspace = true
+bytes.workspace = true
+rusqlite = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 async-trait.workspace = true
 rand.workspace = true
-base64.workspace = true
-sha1.workspace = true
-md-5.workspace = true
-rusqlite = { workspace = true, optional = true }

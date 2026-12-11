@@ -1,10 +1,7 @@
 //! # univox-core
 //!
-//! Unified abstractions for voice platforms (FEATURES.md §1–§12):
-//! a platform-agnostic data model, session lifecycle, event bus,
-//! state bookkeeping, audio PCM traits and cross-cutting infrastructure.
-//! Platform drivers ([`univox-ts3`], future KOOK/OOPZ) implement
-//! [`Session`] and [`Driver`] on top of these.
+//! Unified abstractions for Univox voice, text, file transfer and RTMP streaming:
+//! data model, session lifecycle, event bus, state bookkeeping, and audio PCM traits.
 
 pub mod audio;
 pub mod bookkeeping;
@@ -34,9 +31,9 @@ pub use id::{
 };
 pub use message::{Attachment, MessageContent, RichText, Span};
 pub use model::{
-    Channel, ChannelKind, ChannelOptions, ConnectionStats, DisconnectReason, HostMessageMode,
-    Member, MemberState, Message, MessageTarget, OnlineState, Permanence, Role, RtmpStreamInfo,
-    SelfMember, Server, VoiceState,
+    Channel, ChannelKind, ChannelOptions, ConnectionStats, DisconnectReason, FileEntry,
+    HostMessageMode, Member, MemberState, Message, MessageTarget, OnlineState, Permanence, Role,
+    RtmpStreamInfo, SelfMember, Server, VoiceState,
 };
 pub use ratelimit::{RateLimits, RateLimiter, TokenBucket};
 pub use session::{Driver, Session, SessionCore, SessionManager, StateCell};

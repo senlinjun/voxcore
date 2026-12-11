@@ -95,61 +95,9 @@ impl RichText {
         }
         out
     }
-
-    /// TS3 BBCode-style rendering (b/i/u/url/code/quote), the subset the
-    /// official client renders in chat.
-    pub fn to_ts3_bbcode(&self) -> String {
-        let mut out = String::new();
-        for span in &self.spans {
-            match span {
-                Span::Text(s) => out.push_str(s),
-                Span::Bold(s) => out.push_str(&format!("[B]{s}[/B]")),
-                Span::Italic(s) => out.push_str(&format!("[I]{s}[/I]")),
-                Span::Underline(s) => out.push_str(&format!("[U]{s}[/U]")),
-                Span::Link { url, label } => match label {
-                    Some(l) => out.push_str(&format!("[URL={url}]{l}[/URL]")),
-                    None => out.push_str(&format!("[URL]{url}[/URL]")),
-                },
-                Span::InlineCode(s) => out.push_str(&format!("[CODE]{s}[/CODE]")),
-                Span::CodeBlock { code, .. } => out.push_str(&format!("[CODE]{code}[/CODE]")),
-                Span::Quote(s) => out.push_str(&format!("[QUOTE]{s}[/QUOTE]")),
-                Span::Colored { text, .. } => {
-                    // TS3 has no color: degrade to plain.
-                    out.push_str(text);
-                }
-            }
-        }
-        out
-    }
-
-    /// KOOK KMarkdown rendering (subset).
-    pub fn to_kmarkdown(&self) -> String {
-        let mut out = String::new();
-        for span in &self.spans {
-            match span {
-                Span::Text(s) => out.push_str(s),
-                Span::Bold(s) => out.push_str(&format!("**{s}**")),
-                Span::Italic(s) => out.push_str(&format!("*{s}*")),
-                Span::Underline(s) => out.push_str(&format!("(ins){s}(ins)")),
-                Span::Link { url, label } => match label {
-                    Some(l) => out.push_str(&format!("[{l}]({url})")),
-                    None => out.push_str(url),
-                },
-                Span::InlineCode(s) => out.push_str(&format!("`{s}`")),
-                Span::CodeBlock { lang, code } => match lang {
-                    Some(l) => out.push_str(&format!("```{l}\n{code}\n```")),
-                    None => out.push_str(&format!("```\n{code}\n```")),
-                },
-                Span::Quote(s) => out.push_str(&format!("> {s}\n")),
-                // KMarkdown has no colored text: degrade to plain.
-                Span::Colored { text, .. } => out.push_str(text),
-            }
-        }
-        out
-    }
 }
 
-/// File attachment (FEATURES.md §7.2 Attachments).
+/// File attachment.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Attachment {
     pub name: String,
@@ -164,7 +112,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn bbcode_and_kmarkdown_rendering() {
+    fn rich_text_plain_rendering() {
         let mut rich = RichText::default();
         rich.push(Span::Text("hello ".into()));
         rich.push(Span::Bold("world".into()));
@@ -173,8 +121,6 @@ mod tests {
             label: Some("link".into()),
         });
         assert_eq!(rich.to_plain(), "hello worldlink");
-        assert_eq!(rich.to_ts3_bbcode(), "hello [B]world[/B][URL=https://example.com]link[/URL]");
-        assert_eq!(rich.to_kmarkdown(), "hello **world**[link](https://example.com)");
         assert!(!rich.degrades);
     }
 

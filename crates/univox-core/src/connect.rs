@@ -107,7 +107,7 @@ pub struct ConnectOptions {
     pub bookkeeping: BookkeepingConfig,
     /// Per-session rate limit overrides.
     pub rate_limits: Option<RateLimits>,
-    /// Platform extension options (e.g. `univox_ts3::Ts3ConnectOptions`).
+    /// Platform extension options (e.g. `univox_client::UnivoxConnectOptions`).
     pub extensions: BTreeMap<TypeId, std::sync::Arc<dyn Any + Send + Sync>>,
 }
 
@@ -231,18 +231,18 @@ mod tests {
     #[test]
     fn builder_and_extensions() {
         #[derive(Debug)]
-        struct Ts3Opts {
-            version_spoof: String,
+        struct UnivoxOpts {
+            client_tag: String,
         }
         let opts = ConnectOptions::new("127.0.0.1:9987")
             .nickname("bot")
-            .with_extension(Ts3Opts {
-                version_spoof: "3.6.2".into(),
+            .with_extension(UnivoxOpts {
+                client_tag: "desktop".into(),
             })
             .initial_channel(InitialChannel::Path("/Lobby".into()));
         assert_eq!(opts.nickname.as_deref(), Some("bot"));
-        let ts3: &Ts3Opts = opts.extension().expect("ts3 extension");
-        assert_eq!(ts3.version_spoof, "3.6.2");
+        let ext: &UnivoxOpts = opts.extension().expect("univox extension");
+        assert_eq!(ext.client_tag, "desktop");
         assert!(opts
             .initial_channel
             .as_ref()

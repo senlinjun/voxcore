@@ -1,47 +1,53 @@
-//! Domain errors mapped cleanly to TS3 error codes.
+//! Error type for [`crate::ServerEngine`].
 
 use thiserror::Error;
-use univox_ts3_proto::Ts3Error;
+use univox_proto::ErrorCode;
 
-pub type ServerResult<T> = std::result::Result<T, ServerError>;
-
-#[derive(Debug, Clone, Error)]
-#[error("server error {code}: {msg}")]
+#[derive(Debug, Error, Clone)]
+#[error("server error {code:?} ({}): {message}", .code.as_u32())]
 pub struct ServerError {
-    pub code: i32,
-    pub msg: String,
-    pub failed_permid: Option<u16>,
-    pub extra: Vec<(String, String)>,
+    pub code: ErrorCode,
+    pub message: String,
 }
 
+pub type ServerResult<T> = Result<T, ServerError>;
+
 impl ServerError {
-    pub fn new(code: i32, msg: impl Into<String>) -> Self {
+    pub fn from_code(code: ErrorCode) -> Self {
         Self {
             code,
-            msg: msg.into(),
-            failed_permid: None,
-            extra: Vec::new(),
+            message: code.default_message().to_string(),
         }
     }
 
-    pub fn from_code(code: i32) -> Self {
-        Self::new(code, Ts3Error::message(code))
-    }
-
-    pub fn permission(permid: u16) -> Self {
+    pub fn with_message(code: ErrorCode, message: impl Into<String>) -> Self {
         Self {
-            code: Ts3Error::INSUFFICIENT_CLIENT_PERMISSIONS,
-            msg: Ts3Error::message(Ts3Error::INSUFFICIENT_CLIENT_PERMISSIONS).into(),
-            failed_permid: Some(permid),
-            extra: Vec::new(),
+            code,
+            message: message.into(),
         }
     }
 
-    pub fn invalid_param(msg: impl Into<String>) -> Self {
-        Self::new(Ts3Error::PARAMETER_INVALID, msg)
+    pub fn bad_request(msg: impl Into<String>) -> Self {
+        Self::with_message(ErrorCode::BadRequest, msg)
+    }
+
+    pub fn unauthorized(msg: impl Into<String>) -> Self {
+        Self::with_message(ErrorCode::Unauthorized, msg)
+    }
+
+    pub fn forbidden(msg: impl Into<String>) -> Self {
+        Self::with_message(ErrorCode::Forbidden, msg)
+    }
+
+    pub fn not_found(msg: impl Into<String>) -> Self {
+        Self::with_message(ErrorCode::NotFound, msg)
+    }
+
+    pub fn conflict(msg: impl Into<String>) -> Self {
+        Self::with_message(ErrorCode::Conflict, msg)
     }
 
     pub fn internal(msg: impl Into<String>) -> Self {
-        Self::new(Ts3Error::UNDEFINED, msg)
+        Self::with_message(ErrorCode::Internal, msg)
     }
 }

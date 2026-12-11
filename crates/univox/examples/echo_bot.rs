@@ -1,18 +1,14 @@
-//! Univox echo bot (TeamSpeak 3): connects to a server, echoes channel
-//! messages back, pokes new members and logs events.
+//! Pure Univox echo bot example.
 //!
 //! Usage:
-//!   cargo run -p univox --example echo_bot -- <address> [nickname]
-//!
-//! `<address>` can be `host:port`, a bare host (port resolved via
-//! TSDNS), or an invite link (`ts3server://…`).
+//!   cargo run -p univox --example echo_bot -- 127.0.0.1:9987 UnivoxEchoBot
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use univox::{
     ChannelId, ConnectOptions, Credential, Event, MessageContent, MessageTarget, Platform,
-    SessionManager, SessionRequest, Ts3Driver,
+    SessionManager, SessionRequest, UnivoxDriver,
 };
 
 #[tokio::main]
@@ -28,13 +24,13 @@ async fn main() -> anyhow::Result<()> {
     let nickname = args.next().unwrap_or_else(|| "UnivoxEchoBot".into());
 
     let manager = SessionManager::new();
-    manager.register_driver(Arc::new(Ts3Driver));
+    manager.register_driver(Arc::new(UnivoxDriver));
 
     let opts = ConnectOptions::new(&address)
         .nickname(&nickname)
         .credential(Credential::Anonymous);
     let session = manager
-        .connect(SessionRequest::new(Platform::Ts3, opts))
+        .connect(SessionRequest::new(Platform::Univox, opts))
         .await?;
     println!("connected: {} (state: {:?})", session.id(), session.state());
 
@@ -52,10 +48,9 @@ async fn main() -> anyhow::Result<()> {
                 let author = message
                     .author
                     .as_ref()
-                    .map(|a| a.as_u64().unwrap_or(0))
+                    .and_then(|a| a.as_u64())
                     .unwrap_or(0);
                 println!("<{}> {}", message.author_name, message.content);
-                // Echo back into the same channel (skip our own messages).
                 if author != 0 && message.content != ".quit" {
                     let _ = session
                         .send_message(
@@ -77,6 +72,6 @@ async fn main() -> anyhow::Result<()> {
     }
 
     session.disconnect(Some("echo bot leaving".into())).await?;
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
     Ok(())
 }

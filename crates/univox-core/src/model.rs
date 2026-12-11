@@ -303,6 +303,15 @@ pub struct RtmpStreamInfo {
     pub started_at: u64,
 }
 
+/// Entry inside a channel's file repository.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileEntry {
+    pub name: String,
+    pub is_dir: bool,
+    pub size: u64,
+    pub modified_at: u64,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
