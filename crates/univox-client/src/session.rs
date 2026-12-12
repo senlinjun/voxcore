@@ -12,7 +12,7 @@ use univox_core::connect::{Capabilities, ConnectOptions, HasExtensions};
 use univox_core::credential::Credential;
 use univox_core::error::{Error, Result};
 use univox_core::event::{Event, EventFilter, EventStream};
-use univox_core::id::{ChannelId, MemberId, MessageId, ServerId};
+use univox_core::id::{ChannelId, MemberId, MessageId, RoleId, ServerId};
 use univox_core::message::MessageContent;
 use univox_core::model::{
     Channel, ChannelKind, ChannelOptions, ClientMoveReason, ConnectionStats, DisconnectReason,
@@ -24,8 +24,8 @@ use univox_core::session::{Driver, Session, SessionCore, SessionState};
 use univox_core::time::Timestamp;
 use univox_proto::{
     ClientOp, DecodedS2cVoice, MemberRole, ResponsePayload, ServerEvent, VoiceTargetKind,
-    WireChannelInfo, WireMemberInfo, WireMessageTarget, WireRtmpStreamInfo, WireRtmpTicket,
-    WireServerInfo,
+    WireChannelInfo, WireFileTicket, WireMemberInfo, WireMessageTarget, WireRtmpStreamInfo,
+    WireRtmpTicket, WireServerInfo,
 };
 use univox_rtmp::{RtmpPublisher, RtmpSubscriber};
 
@@ -54,6 +54,7 @@ pub struct RtmpStreamTicket {
     pub publisher: Option<MemberId>,
     pub publisher_nickname: Option<String>,
     pub title: Option<String>,
+    pub expires_in_secs: u64,
 }
 
 pub struct UnivoxDriver;
@@ -274,31 +275,38 @@ impl UnivoxSession {
         Ok(())
     }
 
-    pub async fn upload_file(
+    pub fn control_peer_addr(&self) -> SocketAddr {
+        self.conn.peer_addr()
+    }
+
+    pub async fn init_upload_ticket(
         &self,
         channel: &ChannelId,
         path: &str,
-        data: &[u8],
+        size: u64,
         overwrite: bool,
-    ) -> Result<()> {
-        let ticket = match self
+    ) -> Result<WireFileTicket> {
+        match self
             .conn
             .request(ClientOp::FileInitUpload {
                 cid: channel.as_u64().unwrap_or(0),
                 path: path.to_string(),
-                size: data.len() as u64,
+                size,
                 overwrite,
             })
             .await?
         {
-            ResponsePayload::FileTicket { ticket } => ticket,
-            _ => return Err(Error::Other("unexpected file upload ticket".into())),
-        };
-        filetransfer::upload_bytes(&ticket, self.conn.peer_addr(), data).await
+            ResponsePayload::FileTicket { ticket } => Ok(ticket),
+            _ => Err(Error::Other("unexpected file upload ticket".into())),
+        }
     }
 
-    pub async fn download_file(&self, channel: &ChannelId, path: &str) -> Result<Vec<u8>> {
-        let ticket = match self
+    pub async fn init_download_ticket(
+        &self,
+        channel: &ChannelId,
+        path: &str,
+    ) -> Result<WireFileTicket> {
+        match self
             .conn
             .request(ClientOp::FileInitDownload {
                 cid: channel.as_u64().unwrap_or(0),
@@ -306,9 +314,53 @@ impl UnivoxSession {
             })
             .await?
         {
-            ResponsePayload::FileTicket { ticket } => ticket,
-            _ => return Err(Error::Other("unexpected file download ticket".into())),
-        };
+            ResponsePayload::FileTicket { ticket } => Ok(ticket),
+            _ => Err(Error::Other("unexpected file download ticket".into())),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn update_channel(
+        &self,
+        cid: u64,
+        name: Option<String>,
+        topic: Option<String>,
+        description: Option<String>,
+        password: Option<String>,
+        permanent: Option<bool>,
+        user_limit: Option<u64>,
+        order: Option<u64>,
+    ) -> Result<()> {
+        self.conn
+            .request(ClientOp::EditChannel {
+                cid,
+                name,
+                topic,
+                description,
+                password,
+                permanent,
+                user_limit,
+                order,
+            })
+            .await?;
+        Ok(())
+    }
+
+    pub async fn upload_file(
+        &self,
+        channel: &ChannelId,
+        path: &str,
+        data: &[u8],
+        overwrite: bool,
+    ) -> Result<()> {
+        let ticket = self
+            .init_upload_ticket(channel, path, data.len() as u64, overwrite)
+            .await?;
+        filetransfer::upload_bytes(&ticket, self.conn.peer_addr(), data).await
+    }
+
+    pub async fn download_file(&self, channel: &ChannelId, path: &str) -> Result<Vec<u8>> {
+        let ticket = self.init_download_ticket(channel, path).await?;
         filetransfer::download_bytes(&ticket, self.conn.peer_addr()).await
     }
 
@@ -329,7 +381,9 @@ impl UnivoxSession {
             })
             .await?
         {
-            ResponsePayload::RtmpTicket { ticket } => Ok(ticket_from_wire(ticket)),
+            ResponsePayload::RtmpTicket { ticket } => {
+                Ok(ticket_from_wire(ticket, self.conn.peer_addr()))
+            }
             _ => Err(Error::Other("unexpected rtmp publish ticket".into())),
         }
     }
@@ -365,7 +419,9 @@ impl UnivoxSession {
             })
             .await?
         {
-            ResponsePayload::RtmpTicket { ticket } => Ok(ticket_from_wire(ticket)),
+            ResponsePayload::RtmpTicket { ticket } => {
+                Ok(ticket_from_wire(ticket, self.conn.peer_addr()))
+            }
             _ => Err(Error::Other("unexpected rtmp play ticket".into())),
         }
     }
@@ -711,6 +767,23 @@ fn channel_from_wire(c: &WireChannelInfo) -> Channel {
 fn member_from_wire(m: &WireMemberInfo) -> (Member, MemberState, VoiceState) {
     let id = MemberId::from_u64(m.member_id);
     let cid = ChannelId::from_u64(m.cid);
+    let mut extra = std::collections::BTreeMap::new();
+    if !m.uid.is_empty() {
+        extra.insert("uid".into(), m.uid.clone());
+    }
+    extra.insert(
+        "role".into(),
+        match m.role {
+            MemberRole::Admin => "admin",
+            MemberRole::Member => "member",
+        }
+        .into(),
+    );
+    let role_ids = if m.role == MemberRole::Admin {
+        vec![RoleId::from_u64(1)]
+    } else {
+        vec![]
+    };
     let member = Member {
         id: id.clone(),
         server_id: ServerId::from_u64(1),
@@ -718,10 +791,10 @@ fn member_from_wire(m: &WireMemberInfo) -> (Member, MemberState, VoiceState) {
         avatar: None,
         is_bot: false,
         online: OnlineState::Online,
-        role_ids: vec![],
+        role_ids,
         channel_id: Some(cid.clone()),
         joined_at: Some(Timestamp::from_unix_secs(m.joined_at as i64)),
-        extra: Default::default(),
+        extra,
     };
     let state = MemberState {
         input_muted: m.input_muted,
@@ -771,19 +844,32 @@ fn rtmp_info_from_wire(s: WireRtmpStreamInfo) -> RtmpStreamInfo {
     }
 }
 
-fn ticket_from_wire(t: WireRtmpTicket) -> RtmpStreamTicket {
+fn ticket_from_wire(t: WireRtmpTicket, control_peer: SocketAddr) -> RtmpStreamTicket {
+    let trimmed = t.rtmp_host.trim();
+    let (rtmp_host, rtmp_url) = if trimmed.is_empty() || trimmed == "0.0.0.0" || trimmed == "::" {
+        let host = control_peer.ip().to_string();
+        let url = if host.contains(':') && !host.starts_with('[') {
+            format!("rtmp://[{host}]:{}/{}/{}", t.rtmp_port, t.app, t.stream_key)
+        } else {
+            format!("rtmp://{host}:{}/{}/{}", t.rtmp_port, t.app, t.stream_key)
+        };
+        (host, url)
+    } else {
+        (t.rtmp_host, t.rtmp_url)
+    };
     RtmpStreamTicket {
         stream_id: t.stream_id,
         channel: ChannelId::from_u64(t.cid),
         app: t.app,
         stream_key: t.stream_key,
-        rtmp_host: t.rtmp_host,
+        rtmp_host,
         rtmp_port: t.rtmp_port,
-        rtmp_url: t.rtmp_url,
+        rtmp_url,
         has_password: t.has_password,
         publisher: t.publisher_id.map(MemberId::from_u64),
         publisher_nickname: t.publisher_nickname,
         title: t.title,
+        expires_in_secs: t.expires_in_secs,
     }
 }
 
@@ -1035,10 +1121,15 @@ fn apply_server_event(core: &SessionCore, self_id: MemberId, ev: ServerEvent) ->
             });
             false
         }
-        ServerEvent::ServerShutdown { reason: _ } => {
+        ServerEvent::ServerShutdown { reason } => {
             core.state.set(SessionState::Disconnected);
+            let disc_reason = if reason == "connection lost" {
+                DisconnectReason::Network(reason)
+            } else {
+                DisconnectReason::ServerStop
+            };
             core.bus.send(Event::Closed {
-                reason: DisconnectReason::ServerStop,
+                reason: disc_reason,
             });
             true
         }

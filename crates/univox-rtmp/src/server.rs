@@ -239,7 +239,12 @@ async fn handle_connection(
             }
             "publish" => {
                 let raw_key = vals.get(3).and_then(Amf0Value::as_str).unwrap_or("");
-                let stream_key = raw_key.split('?').next().unwrap_or(raw_key);
+                let stream_key = raw_key
+                    .split('?')
+                    .next()
+                    .unwrap_or(raw_key)
+                    .trim()
+                    .trim_matches('/');
                 match auth.authorize_publish(&app, stream_key).await {
                     Ok(grant) => {
                         tracing::info!(%peer, stream_id = %grant.stream_id, %app, "rtmp publisher authorized");
@@ -255,7 +260,7 @@ async fn handle_connection(
                         return Ok(());
                     }
                     Err(reason) => {
-                        tracing::warn!(%peer, %reason, "rtmp publish rejected");
+                        tracing::warn!(%peer, %app, key_len = stream_key.len(), %reason, "rtmp publish rejected");
                         let _ = send_on_status(
                             &mut writer,
                             1,
@@ -271,7 +276,12 @@ async fn handle_connection(
             }
             "play" => {
                 let raw_key = vals.get(3).and_then(Amf0Value::as_str).unwrap_or("");
-                let stream_key = raw_key.split('?').next().unwrap_or(raw_key);
+                let stream_key = raw_key
+                    .split('?')
+                    .next()
+                    .unwrap_or(raw_key)
+                    .trim()
+                    .trim_matches('/');
                 match auth.authorize_play(&app, stream_key).await {
                     Ok(grant) => {
                         tracing::info!(

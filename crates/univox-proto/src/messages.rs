@@ -97,6 +97,8 @@ pub struct WireRtmpTicket {
     pub publisher_id: Option<u64>,
     pub publisher_nickname: Option<String>,
     pub title: Option<String>,
+    #[serde(default)]
+    pub expires_in_secs: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

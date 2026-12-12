@@ -90,7 +90,9 @@ impl UnivoxControlConn {
         });
 
         // Reader task
+        let reader_shutdown_tx = conn.shutdown_tx.clone();
         tokio::spawn(async move {
+            let mut unexpected_drop = false;
             loop {
                 tokio::select! {
                     biased;
@@ -100,7 +102,10 @@ impl UnivoxControlConn {
                         }
                     }
                     res = read_encrypted_frame(&mut reader, &mut rx_cipher) => {
-                        let Ok(raw) = res else { break };
+                        let Ok(raw) = res else {
+                            unexpected_drop = !*shutdown_rx.borrow();
+                            break;
+                        };
                         let Ok(frame) = serde_json::from_slice::<ServerFrame>(&raw) else { continue };
                         match frame {
                             ServerFrame::Response { id, result } => {
@@ -115,6 +120,12 @@ impl UnivoxControlConn {
                         }
                     }
                 }
+            }
+            if unexpected_drop {
+                let _ = events_tx.send(ServerEvent::ServerShutdown {
+                    reason: "connection lost".into(),
+                });
+                let _ = reader_shutdown_tx.send(true);
             }
             let mut map = pending.lock().unwrap();
             for (_, tx) in map.drain() {

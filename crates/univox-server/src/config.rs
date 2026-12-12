@@ -89,7 +89,7 @@ impl Default for RtmpConfig {
             enabled: true,
             bind: "0.0.0.0:1935".into(),
             advertise_host: String::new(),
-            pending_timeout_secs: 30,
+            pending_timeout_secs: 300,
         }
     }
 }

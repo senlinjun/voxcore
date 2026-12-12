@@ -40,7 +40,7 @@ impl Default for UnivoxServerConfig {
             rtmp_enabled: true,
             rtmp_bind: "0.0.0.0:1935".into(),
             rtmp_advertise_host: String::new(),
-            rtmp_pending_timeout_secs: 30,
+            rtmp_pending_timeout_secs: 300,
             files_dir: PathBuf::from("./data/files"),
             defaults: BootstrapDefaults::default(),
         }

@@ -106,7 +106,7 @@ impl RtmpManager {
                 enabled: false,
                 advertise_host: String::new(),
                 listen_port: 1935,
-                pending_timeout_secs: 30,
+                pending_timeout_secs: 300,
                 next_conn_id: 1,
                 channels: HashMap::new(),
                 publish_tokens: HashMap::new(),
@@ -218,6 +218,7 @@ impl RtmpManager {
         let host = st.advertise_host.clone();
         let port = st.listen_port;
         let rtmp_url = Self::format_url(&host, port, &publish_token);
+        let expires_in_secs = st.pending_timeout_secs;
 
         Ok(WireRtmpTicket {
             stream_id,
@@ -231,6 +232,7 @@ impl RtmpManager {
             publisher_id: Some(actor.member_id),
             publisher_nickname: Some(actor.nickname.clone()),
             title: Some(title_str),
+            expires_in_secs,
         })
     }
 
@@ -285,6 +287,7 @@ impl RtmpManager {
         let host = st.advertise_host.clone();
         let port = st.listen_port;
         let rtmp_url = Self::format_url(&host, port, &play_token);
+        let expires_in_secs = st.pending_timeout_secs;
 
         Ok(WireRtmpTicket {
             stream_id,
@@ -298,6 +301,7 @@ impl RtmpManager {
             publisher_id: Some(publisher_id),
             publisher_nickname: Some(publisher_nickname),
             title: Some(title),
+            expires_in_secs,
         })
     }
 
@@ -587,6 +591,7 @@ mod tests {
         );
 
         let t = mgr.reserve_publish(&p1, 2, "Live", Some("pw")).unwrap();
+        assert_eq!(t.expires_in_secs, 30);
         assert_eq!(
             mgr.reserve_publish(&p2, 2, "Dup", None).unwrap_err().code,
             ErrorCode::RtmpAlreadyActive
@@ -605,6 +610,7 @@ mod tests {
         );
 
         let pt = mgr.issue_play_ticket(&p2, 2, Some("pw")).unwrap();
+        assert_eq!(pt.expires_in_secs, 30);
         let pg = mgr.authorize_play("live", &pt.stream_key).await.unwrap();
 
         let stopped = mgr.handle_member_left_channel(1, 2, "left channel");
