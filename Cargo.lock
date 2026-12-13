@@ -1128,135 +1128,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d245f478577f809a851594d02313b640fb437e0bb33866753cff937863096954"
 
 [[package]]
-name = "univox"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "futures",
- "tokio",
- "tracing",
- "tracing-subscriber",
- "univox-client",
- "univox-core",
- "univox-proto",
- "univox-rtmp",
- "univox-voice",
-]
-
-[[package]]
-name = "univox-client"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "bytes",
- "serde_json",
- "thiserror",
- "tokio",
- "tokio-util",
- "tracing",
- "univox-core",
- "univox-proto",
- "univox-rtmp",
- "univox-voice",
-]
-
-[[package]]
-name = "univox-core"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "bytes",
- "futures",
- "thiserror",
- "tokio",
- "tokio-util",
- "tracing",
-]
-
-[[package]]
-name = "univox-proto"
-version = "0.1.0"
-dependencies = [
- "aes",
- "base64",
- "bytes",
- "curve25519-dalek",
- "eax",
- "hkdf",
- "rand",
- "serde",
- "serde_json",
- "sha2",
- "thiserror",
- "tokio",
-]
-
-[[package]]
-name = "univox-rtmp"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "bytes",
- "rand",
- "thiserror",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "univox-server"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "bytes",
- "clap",
- "serde",
- "serde_json",
- "thiserror",
- "tokio",
- "toml",
- "tracing",
- "tracing-subscriber",
- "univox",
- "univox-client",
- "univox-core",
- "univox-proto",
- "univox-rtmp",
- "univox-server-core",
- "univox-voice",
-]
-
-[[package]]
-name = "univox-server-core"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "bytes",
- "rand",
- "rusqlite",
- "serde",
- "serde_json",
- "thiserror",
- "tokio",
- "tracing",
- "univox-proto",
- "univox-rtmp",
-]
-
-[[package]]
-name = "univox-voice"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "audiopus",
- "rand",
- "thiserror",
- "tokio",
- "tracing",
- "univox-core",
-]
-
-[[package]]
 name = "utf8parse"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1279,6 +1150,135 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
+
+[[package]]
+name = "voxcore"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "futures",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "voxcore-client",
+ "voxcore-core",
+ "voxcore-proto",
+ "voxcore-rtmp",
+ "voxcore-voice",
+]
+
+[[package]]
+name = "voxcore-client"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "bytes",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "voxcore-core",
+ "voxcore-proto",
+ "voxcore-rtmp",
+ "voxcore-voice",
+]
+
+[[package]]
+name = "voxcore-core"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "bytes",
+ "futures",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
+name = "voxcore-proto"
+version = "0.1.0"
+dependencies = [
+ "aes",
+ "base64",
+ "bytes",
+ "curve25519-dalek",
+ "eax",
+ "hkdf",
+ "rand",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
+name = "voxcore-rtmp"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "bytes",
+ "rand",
+ "thiserror",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "voxcore-server"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "bytes",
+ "clap",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "toml",
+ "tracing",
+ "tracing-subscriber",
+ "voxcore",
+ "voxcore-client",
+ "voxcore-core",
+ "voxcore-proto",
+ "voxcore-rtmp",
+ "voxcore-server-core",
+ "voxcore-voice",
+]
+
+[[package]]
+name = "voxcore-server-core"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "bytes",
+ "rand",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "voxcore-proto",
+ "voxcore-rtmp",
+]
+
+[[package]]
+name = "voxcore-voice"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "audiopus",
+ "rand",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "voxcore-core",
+]
 
 [[package]]
 name = "wasi"

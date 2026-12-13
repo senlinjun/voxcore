@@ -1,0 +1,21 @@
+[package]
+name = "voxcore-proto"
+description = "Pure VoxCore wire protocol: X25519+AES-EAX encrypted control/voice/file-transfer framing"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+aes.workspace = true
+base64.workspace = true
+bytes.workspace = true
+curve25519-dalek.workspace = true
+eax.workspace = true
+hkdf.workspace = true
+rand.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio.workspace = true

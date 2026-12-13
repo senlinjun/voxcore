@@ -1,0 +1,24 @@
+[package]
+name = "voxcore-client"
+description = "Pure VoxCore client driver & SDK (encrypted control/voice/file-transfer + RTMP 1.0 streaming)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = ["voice"]
+voice = ["dep:voxcore-voice"]
+
+[dependencies]
+voxcore-core.workspace = true
+voxcore-proto.workspace = true
+voxcore-rtmp.workspace = true
+voxcore-voice = { workspace = true, optional = true }
+async-trait.workspace = true
+bytes.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true

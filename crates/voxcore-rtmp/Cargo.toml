@@ -1,0 +1,15 @@
+[package]
+name = "voxcore-rtmp"
+description = "Pure-Rust RTMP 1.0 server and client media transport for VoxCore"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+tokio.workspace = true
+bytes.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+rand.workspace = true
+async-trait.workspace = true

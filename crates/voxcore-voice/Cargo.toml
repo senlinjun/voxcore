@@ -1,0 +1,16 @@
+[package]
+name = "voxcore-voice"
+description = "Platform-agnostic voice pipeline: jitter buffer, mixer, opus codec wrapper"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+voxcore-core.workspace = true
+tokio.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+rand.workspace = true
+audiopus.workspace = true
+async-trait.workspace = true

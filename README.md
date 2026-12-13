@@ -1,4 +1,4 @@
-# Univox
+# VoxCore
 
 Pure-Rust self-developed real-time voice, file transfer, and channel-bound RTMP 1.0 live streaming server & client SDK.
 
@@ -6,21 +6,21 @@ Pure-Rust self-developed real-time voice, file transfer, and channel-bound RTMP 
 
 | Crate | Purpose |
 |---|---|
-| `univox` | Facade SDK re-exporting `core`, `proto`, `client`, `rtmp`, and optional `voice` |
-| `univox-core` | Unified session trait, events, bookkeeping mirror, and audio abstractions |
-| `univox-proto` | Pure Univox wire protocol (`X25519 + HKDF-SHA256 + AES-128-EAX` framing, voice datagrams, file transfer handshake) |
-| `univox-voice` | Opus encoder/decoder, per-member jitter buffer, and optional 3D mixer (`voice` feature) |
-| `univox-rtmp` | Pure-Rust async RTMP 1.0 server, publisher, subscriber, and sequence-header stream hub |
-| `univox-client` | Async client SDK (`UnivoxDriver`, `UnivoxSession`) |
-| `univox-server-core` | Single-instance engine (SQLite WAL / memory storage, channel voice/files/RTMP managers) |
-| `univox-server` | Server library & `univoxd` daemon binary |
+| `voxcore` | Facade SDK re-exporting `core`, `proto`, `client`, `rtmp`, and optional `voice` |
+| `voxcore-core` | Unified session trait, events, bookkeeping mirror, and audio abstractions |
+| `voxcore-proto` | Pure VoxCore wire protocol (`X25519 + HKDF-SHA256 + AES-128-EAX` framing, voice datagrams, file transfer handshake) |
+| `voxcore-voice` | Opus encoder/decoder, per-member jitter buffer, and optional 3D mixer (`voice` feature) |
+| `voxcore-rtmp` | Pure-Rust async RTMP 1.0 server, publisher, subscriber, and sequence-header stream hub |
+| `voxcore-client` | Async client SDK (`VoxCoreDriver`, `VoxCoreSession`) |
+| `voxcore-server-core` | Single-instance engine (SQLite WAL / memory storage, channel voice/files/RTMP managers) |
+| `voxcore-server` | Server library & `voxcored` daemon binary |
 
 ## Quick Start
 
 Run the server daemon:
 
 ```bash
-cargo run -p univox-server -- --memory
+cargo run -p voxcore-server -- --memory
 ```
 
 Default ports:
@@ -32,11 +32,11 @@ Default ports:
 Run the echo bot example:
 
 ```bash
-cargo run -p univox --example echo_bot -- 127.0.0.1:9987 UnivoxBot
+cargo run -p voxcore --example echo_bot -- 127.0.0.1:9987 VoxCoreBot
 ```
 
 Build without static `libopus` (`audiopus`):
 
 ```bash
-cargo check -p univox --no-default-features
+cargo check -p voxcore --no-default-features
 ```

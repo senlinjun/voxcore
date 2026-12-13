@@ -1,0 +1,24 @@
+[package]
+name = "voxcore"
+description = "VoxCore facade crate: pure encrypted voice, file transfer, and channel RTMP streaming SDK"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = ["voice"]
+voice = ["voxcore-client/voice", "dep:voxcore-voice"]
+
+[dependencies]
+voxcore-core.workspace = true
+voxcore-proto.workspace = true
+# voice feature gates audiopus via voxcore-client/voice + voxcore-voice.
+voxcore-client.workspace = true
+voxcore-rtmp.workspace = true
+voxcore-voice = { workspace = true, optional = true }
+tokio.workspace = true
+futures.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+anyhow = "1"

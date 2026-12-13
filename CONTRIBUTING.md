@@ -41,16 +41,16 @@ README 只保留门面信息；项目现状、路线图、开发与测试流程�
 ```bash
 cargo test --workspace                        # 单元 + 协议向量 + 真实服务器集成
 cargo check --workspace --all-targets         # 基线：零警告
-cargo test -p univox --doc                    # 门面 doctest
-cargo check -p univox --no-default-features   # 关 voice：audiopus 必须退出依赖树
-cargo run -p univox --example echo_bot -- <address> [nickname]
+cargo test -p voxcore --doc                    # 门面 doctest
+cargo check -p voxcore --no-default-features   # 关 voice：audiopus 必须退出依赖树
+cargo run -p voxcore --example echo_bot -- <address> [nickname]
 ```
 
 已知注意点：
 
 - **feature 门控写在 workspace 表**：成员侧对 workspace 继承依赖写
   `default-features = false` 会被静默忽略（见根 Cargo.toml 的
-  `univox-ts3` 条目注释）。
+  `voxcore-ts3` 条目注释）。
 - **满载偶发**：`reconnect_restores_self_state` 在测试并行满载时，服务器
   重启可能慢于重连预算而超时失败；单独重跑即可。
 
@@ -58,11 +58,11 @@ cargo run -p univox --example echo_bot -- <address> [nickname]
 
 | crate | 职责 |
 |-------|------|
-| `univox` | 门面：统一 re-export（`univox::{…}` 与 `core / ts3 / proto / voice` 别名），单依赖入口 |
-| `univox-core` | 统一抽象：数据模型、会话生命周期、事件总线、Book、音频 trait |
-| `univox-ts3` | TS3 驱动：原生客户端协议 + ServerQuery + `Ts3Ext` 平台扩展 |
-| `univox-ts3-proto` | TS3 线协议：编解码、加密、握手、identity |
-| `univox-voice` | 语音管线：Opus、抖动缓冲、混音器、3D 定位 |
+| `voxcore` | 门面：统一 re-export（`voxcore::{…}` 与 `core / ts3 / proto / voice` 别名），单依赖入口 |
+| `voxcore-core` | 统一抽象：数据模型、会话生命周期、事件总线、Book、音频 trait |
+| `voxcore-ts3` | TS3 驱动：原生客户端协议 + ServerQuery + `Ts3Ext` 平台扩展 |
+| `voxcore-ts3-proto` | TS3 线协议：编解码、加密、握手、identity |
+| `voxcore-voice` | 语音管线：Opus、抖动缓冲、混音器、3D 定位 |
 | `test-support` | 集成测试脚手架（本地 ts3server 启动器） |
 
 ## 文档地图

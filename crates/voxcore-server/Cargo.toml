@@ -1,0 +1,32 @@
+[package]
+name = "voxcore-server"
+description = "Pure VoxCore server daemon (voxcored): encrypted control/voice, file transfer, and RTMP 1.0 streaming"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "voxcored"
+path = "src/main.rs"
+
+[dependencies]
+voxcore-proto.workspace = true
+voxcore-server-core.workspace = true
+voxcore-rtmp.workspace = true
+bytes.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+toml.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+async-trait.workspace = true
+voxcore = { path = "../voxcore" }
+voxcore-client = { path = "../voxcore-client" }
+voxcore-core.workspace = true
+voxcore-voice.workspace = true

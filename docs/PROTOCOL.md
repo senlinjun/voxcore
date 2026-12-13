@@ -1,13 +1,13 @@
-# Univox Pure Wire Protocol (`UVX1`)
+# VoxCore Pure Wire Protocol (`UVX1`)
 
-Univox uses a clean, self-contained protocol stack with zero legacy third-party voice protocol dependencies:
+VoxCore uses a clean, self-contained protocol stack with zero legacy third-party voice protocol dependencies:
 
 | Plane | Transport | Security & Framing | Crate |
 |---|---|---|---|
-| Control & RPC | TCP (default `9987`) | X25519 key exchange (`UVX1` + 32B pubkey), HKDF-SHA256 key derivation, AES-128-EAX `[u32 len][ciphertext+tag]` JSON `ClientFrame` / `ServerFrame` | `univox-proto` |
-| Voice & Whisper | UDP (default `9987`) | Clear 9B AAD header `[0x55][u32 session_id][u32 seq]` + AES-128-EAX Opus payload (supports Channel, WhisperMembers, WhisperChannels) | `univox-proto`, `univox-voice` |
-| File Transfer | TCP (default `30033`) | One-time ticket token handshake (`UVFT` + token) -> `[status][u64 size/err]` binary stream, atomic temp-file upload commit | `univox-proto`, `univox-server-core` |
-| Live Video/Audio | TCP (default `1935`) | Standard RTMP 1.0 + AMF0 with one-time `live/<stream_key>` publish/play tickets bound per channel | `univox-rtmp` |
+| Control & RPC | TCP (default `9987`) | X25519 key exchange (`UVX1` + 32B pubkey), HKDF-SHA256 key derivation, AES-128-EAX `[u32 len][ciphertext+tag]` JSON `ClientFrame` / `ServerFrame` | `voxcore-proto` |
+| Voice & Whisper | UDP (default `9987`) | Clear 9B AAD header `[0x55][u32 session_id][u32 seq]` + AES-128-EAX Opus payload (supports Channel, WhisperMembers, WhisperChannels) | `voxcore-proto`, `voxcore-voice` |
+| File Transfer | TCP (default `30033`) | One-time ticket token handshake (`UVFT` + token) -> `[status][u64 size/err]` binary stream, atomic temp-file upload commit | `voxcore-proto`, `voxcore-server-core` |
+| Live Video/Audio | TCP (default `1935`) | Standard RTMP 1.0 + AMF0 with one-time `live/<stream_key>` publish/play tickets bound per channel | `voxcore-rtmp` |
 
 ## Channel-Bound RTMP Rules
 - **1 active stream per channel**: Reservation fails with `4096` if a pending/live stream already exists in `cid`.

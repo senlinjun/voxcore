@@ -1,21 +1,21 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/univox-proto",
-    "crates/univox-core",
-    "crates/univox-voice",
-    "crates/univox-rtmp",
-    "crates/univox-client",
-    "crates/univox-server-core",
-    "crates/univox-server",
-    "crates/univox",
+    "crates/voxcore-proto",
+    "crates/voxcore-core",
+    "crates/voxcore-voice",
+    "crates/voxcore-rtmp",
+    "crates/voxcore-client",
+    "crates/voxcore-server-core",
+    "crates/voxcore-server",
+    "crates/voxcore",
 ]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/senlinjun/univox"
+repository = "https://github.com/senlinjun/voxcore"
 
 [workspace.dependencies]
 # async
@@ -50,14 +50,14 @@ sha2 = "0.10"
 # storage
 rusqlite = { version = "0.32", features = ["bundled"] }
 
-# univox crates
-univox-proto = { version = "0.1.0", path = "crates/univox-proto" }
-univox-core = { version = "0.1.0", path = "crates/univox-core" }
-univox-rtmp = { version = "0.1.0", path = "crates/univox-rtmp" }
+# voxcore crates
+voxcore-proto = { version = "0.1.0", path = "crates/voxcore-proto" }
+voxcore-core = { version = "0.1.0", path = "crates/voxcore-core" }
+voxcore-rtmp = { version = "0.1.0", path = "crates/voxcore-rtmp" }
 # default-features = false lets the facade gate `audiopus` via `voice` feature.
-univox-client = { version = "0.1.0", path = "crates/univox-client", default-features = false }
-univox-voice = { version = "0.1.0", path = "crates/univox-voice" }
-univox-server-core = { version = "0.1.0", path = "crates/univox-server-core" }
+voxcore-client = { version = "0.1.0", path = "crates/voxcore-client", default-features = false }
+voxcore-voice = { version = "0.1.0", path = "crates/voxcore-voice" }
+voxcore-server-core = { version = "0.1.0", path = "crates/voxcore-server-core" }
 
 [profile.dev]
 opt-level = 1
